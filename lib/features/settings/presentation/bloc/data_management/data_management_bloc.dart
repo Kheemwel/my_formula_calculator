@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
@@ -44,7 +45,7 @@ class DataManagementBloc extends Bloc<DataManagementEvent, DataManagementState> 
 
           final jsonList = formulas.map((f) => f.toJson()).toList();
           final jsonString = const JsonEncoder.withIndent('  ').convert(jsonList);
-          final bytes = utf8.encode(jsonString);
+          final bytes = Uint8List.fromList(utf8.encode(jsonString));
 
           final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
           final defaultFileName = '${AppStrings.backupFilenamePrefix}$timestamp.json';
@@ -61,6 +62,7 @@ class DataManagementBloc extends Bloc<DataManagementEvent, DataManagementState> 
             initialDirectory: initialDirectory,
             type: FileType.custom,
             allowedExtensions: ['json'],
+            bytes: bytes,
           );
 
           if (outputPath == null) {
@@ -69,9 +71,14 @@ class DataManagementBloc extends Bloc<DataManagementEvent, DataManagementState> 
             return;
           }
 
-          // Write the file
-          final file = File(outputPath);
-          await file.writeAsBytes(bytes);
+          // On Android/iOS, saveFile already handles writing the bytes.
+          // On Desktop, if bytes were provided, it should also be handled by file_picker.
+          // However, we'll keep the manual write for Desktop as a fallback if needed,
+          // but skip it for Android/iOS because the outputPath might be a URI (SAF).
+          if (!Platform.isAndroid && !Platform.isIOS) {
+            final file = File(outputPath);
+            await file.writeAsBytes(bytes);
+          }
 
           // Save the parent directory for next time
           final lastDirectory = p.dirname(outputPath);
